@@ -199,8 +199,103 @@ INSERT IGNORE INTO historial_estados (id_historial, id_inventario, estado_anteri
 (21, 'DIA-001', 'Disponible',    'Prestado',      NOW() - INTERVAL 5 HOUR),
 (22, 'RED-001', 'Disponible',    'Mantenimiento', NOW() - INTERVAL 2 DAY);
 
-/*
-Observaciones (objetos programables):
-Contempla cómo impedir que un equipo pueda tener dos préstamos activos al mismo tiempo.
-Define cómo se registrarán los cambios de estado del equipo para que la información histórica se mantenga actualizada.
-*/
+-- =========================================================
+-- OBJETOS PROGRAMABLES (TRIGGER, FUNCIÓN Y PROCEDIMIENTO)
+-- =========================================================
+
+DELIMITER //
+
+-- Registra automáticamente cada cambio de condición en historial_estados
+CREATE OR REPLACE TRIGGER trg_equipos_historial_estado
+AFTER UPDATE ON equipos
+FOR EACH ROW
+BEGIN
+    IF OLD.condicion_actual <> NEW.condicion_actual THEN
+        INSERT INTO historial_estados (id_inventario, estado_anterior, estado_nuevo)
+        VALUES (NEW.id_inventario, OLD.condicion_actual, NEW.condicion_actual);
+    END IF;
+END //
+
+-- Formatea el tiempo transcurrido desde la fecha prevista de devolución
+CREATE OR REPLACE FUNCTION fn_formatear_retraso(p_fecha_prevista DATETIME)
+RETURNS VARCHAR(50)
+NOT DETERMINISTIC
+NO SQL
+BEGIN
+    DECLARE v_seg INT DEFAULT TIMESTAMPDIFF(SECOND, p_fecha_prevista, NOW());
+    DECLARE v_horas INT;
+
+    IF p_fecha_prevista IS NULL THEN RETURN 'Sin fecha'; END IF;
+    IF v_seg <= 0 THEN RETURN 'Sin retraso'; END IF;
+    IF v_seg < 60 THEN RETURN 'Menos de 1 min'; END IF;
+    IF v_seg < 3600 THEN RETURN CONCAT(v_seg DIV 60, ' min'); END IF;
+
+    SET v_horas = v_seg DIV 3600;
+
+    RETURN CASE
+        WHEN v_horas = 1 THEN '1 hora'
+        WHEN v_horas < 24 THEN CONCAT(v_horas, ' horas')
+        ELSE CONCAT(
+            IF(v_horas DIV 24 = 1, '1 día', CONCAT(v_horas DIV 24, ' días')),
+            IF(v_horas % 24 > 0, CONCAT(' ', v_horas % 24, ' h'), '')
+        )
+    END;
+END //
+
+-- Registra un préstamo completo dentro de una transacción con bloqueo de fila
+CREATE OR REPLACE PROCEDURE sp_registrar_prestamo(
+    IN p_id_inventario VARCHAR(50),
+    IN p_id_solicitante INT,
+    IN p_id_usuario_entrega INT,
+    IN p_fecha_prestamo DATETIME,
+    IN p_fecha_prevista DATETIME
+)
+MODIFIES SQL DATA
+BEGIN
+    DECLARE v_condicion VARCHAR(20);
+    DECLARE v_error VARCHAR(100);
+
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_condicion = NULL;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    IF p_fecha_prevista < p_fecha_prestamo THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'La fecha prevista de devolución no puede ser anterior a la fecha del préstamo.';
+    END IF;
+
+    START TRANSACTION;
+
+    SELECT condicion_actual INTO v_condicion
+    FROM equipos
+    WHERE id_inventario = p_id_inventario
+    FOR UPDATE;
+
+    SET v_error = CASE
+        WHEN v_condicion IS NULL THEN 'El equipo seleccionado no existe.'
+        WHEN v_condicion <> 'Disponible' THEN 'El equipo seleccionado ya no está disponible para préstamo.'
+    END;
+
+    IF v_error IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_error;
+    END IF;
+
+    INSERT INTO prestamos (
+        id_inventario, id_solicitante, id_usuario_entrega,
+        fecha_prestamo, fecha_prevista_devolucion
+    ) VALUES (
+        p_id_inventario, p_id_solicitante, p_id_usuario_entrega,
+        p_fecha_prestamo, p_fecha_prevista
+    );
+
+    UPDATE equipos
+    SET condicion_actual = 'Prestado'
+    WHERE id_inventario = p_id_inventario;
+
+    COMMIT;
+END //
+
+DELIMITER ;

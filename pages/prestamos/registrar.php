@@ -28,43 +28,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $fecha_prevista_sql .= ':00';
         }
 
-        if ($fecha_prevista_sql < $fecha_prestamo_sql) {
-            $error = 'La fecha prevista de devolución no puede ser anterior a la fecha del préstamo.';
-        } else {
-            try {
-                $pdo->beginTransaction();
-
-                $stmt = $pdo->prepare('SELECT condicion_actual FROM equipos WHERE id_inventario = ? FOR UPDATE');
-                $stmt->execute([$id_inventario]);
-                $equipo = $stmt->fetch();
-
-                if (!$equipo || $equipo['condicion_actual'] !== 'Disponible') {
-                    $pdo->rollBack();
-                    $error = 'El equipo seleccionado ya no está disponible para préstamo.';
-                } else {
-                    $stmt = $pdo->prepare(
-                        'INSERT INTO prestamos (id_inventario, id_solicitante, id_usuario_entrega, fecha_prestamo, fecha_prevista_devolucion)
-                         VALUES (?, ?, ?, ?, ?)'
-                    );
-                    $stmt->execute([
-                        $id_inventario,
-                        $id_solicitante,
-                        $_SESSION['id_usuario'],
-                        $fecha_prestamo_sql,
-                        $fecha_prevista_sql,
-                    ]);
-
-                    $stmt = $pdo->prepare("UPDATE equipos SET condicion_actual = 'Prestado' WHERE id_inventario = ?");
-                    $stmt->execute([$id_inventario]);
-
-                    $pdo->commit();
-                    header('Location: prestamos.php?ok=registrado');
-                    exit;
-                }
-            } catch (PDOException $e) {
-                if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
-                }
+        try {
+            $stmt = $pdo->prepare('CALL sp_registrar_prestamo(?, ?, ?, ?, ?)');
+            $stmt->execute([
+                $id_inventario,
+                $id_solicitante,
+                $_SESSION['id_usuario'],
+                $fecha_prestamo_sql,
+                $fecha_prevista_sql,
+            ]);
+            header('Location: prestamos.php?ok=registrado');
+            exit;
+        } catch (PDOException $e) {
+            if (($e->errorInfo[0] ?? '') === '45000') {
+                $error = $e->errorInfo[2] ?? 'No se pudo registrar el préstamo.';
+            } else {
                 $error = 'No se pudo registrar el préstamo. Revisa los datos ingresados.';
             }
         }
