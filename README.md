@@ -1,55 +1,73 @@
 # Sistema de Control de Préstamos de Equipo Tecnológico
 
-**Materia:** Taller de Base de Datos  
-**Proyecto Integrador Final — 2026**  
-**Alumno:** George Reyes Agustín  
-**Grupo:** TBD 08:00 - 09:00  
+**Materia:** Taller de Base de Datos
+**Proyecto Integrador Final — 2026**
+**Alumno:** George Reyes Agustín
+**Grupo:** TBD 08:00 - 09:00
 
 ---
 
 ## 1. Propósito de la Aplicación
+
 Esta aplicación web centraliza el registro, seguimiento y control de los préstamos y devoluciones de equipo tecnológico del Departamento de Soporte y Servicios Tecnológicos.
 
-El sistema resuelve problemáticas operativas mediante:
-- Identificación de la disponibilidad de los equipos en tiempo real.
-- Prevención de préstamos duplicados y bloqueo de entrega de dispositivos que se encuentran en mantenimiento.
-- Conservación de la trazabilidad sobre quién tiene un equipo, sus fechas de devolución y su historial de uso.
-- Separación de accesos entre los administradores que operan los registros y los usuarios que únicamente consultan la información.
+El sistema atiende las necesidades operativas del departamento mediante:
+
+- Control individual de equipos y visibilidad de su disponibilidad en tiempo real.
+- Prevención de préstamos duplicados y bloqueo de entrega para dispositivos en mantenimiento o dados de baja.
+- Registro completo de salidas, devoluciones, mantenimiento y cambios de condición sin perder el historial.
+- Separación de permisos entre personal administrador y usuarios de solo consulta.
 
 ---
 
 ## 2. Tecnologías Utilizadas
-De acuerdo con los requisitos y el entorno de evaluación del proyecto, el desarrollo emplea:
-- **Sistema Operativo:** Linux (Debian 13, 64 bits)
-- **Servidor Web:** Apache
-- **Backend:** PHP 8.4
-- **Base de Datos:** MariaDB 11.8.6
-- **Frontend:** HTML, CSS y JavaScript
+
+- **Sistema operativo:** Linux (Debian 13, 64 bits)
+- **Servidor web:** Apache
+- **Backend:** PHP 8.4 (PDO)
+- **Base de datos:** MariaDB 11.8.6
+- **Frontend:** HTML5, CSS3 y JavaScript (sin frameworks externos)
 
 ---
 
-## 3. Modelo de Datos (Avance 1 - DDL)
-La base de datos `db_inventario-10` utiliza un modelo relacional normalizado con llaves foráneas configuradas en `ON DELETE RESTRICT` para garantizar la integridad referencial y evitar la pérdida de información en cascada.
+## 3. Base de Datos
 
-### Descripción de Tablas
+El archivo `base_datos.sql` ejecuta `USE db_inventario-10` directamente sobre la base asignada en el servidor, sin incluir `CREATE DATABASE`.
+
+El modelo relacional cuenta con:
+
+- Nueve tablas normalizadas.
+- Llaves foráneas con `ON DELETE RESTRICT` y `ON UPDATE CASCADE`, para evitar borrados en cascada que destruyan el historial.
+- Restricciones `UNIQUE` en catálogos e identificadores.
+- Validaciones `CHECK` que mantienen la coherencia de fechas en préstamos y mantenimiento.
+
+### 3.1 Descripción de Tablas
 
 #### Catálogos
-Cuentan con restricciones `UNIQUE` para evitar registros duplicados.
-- **`departamentos`**: Almacena las áreas institucionales a las que pertenecen los solicitantes.
-- **`categorias`**: Clasifica los tipos de equipo.
-- **`marcas`**: Registra los fabricantes de los dispositivos.
 
-#### Entidades Principales
-- **`usuarios_app`**: Gestiona las credenciales del personal de soporte, diferenciando entre roles de `Administrador` y `Consulta` para el control de la interfaz web.
-- **`solicitantes`**: Contiene los datos del personal institucional que pide equipos, identificados por su número institucional.
-- **`equipos`**: Registra cada dispositivo mediante su etiqueta única (`id_inventario`). Su estado controla la lógica del sistema (`Disponible`, `Prestado`, `Mantenimiento`, `Baja`). El estado `Baja` permite retirar un equipo conservando sus movimientos históricos.
+| Tabla | Descripción |
+|---|---|
+| `departamentos` | Áreas institucionales a las que pertenecen los solicitantes. |
+| `categorias` | Tipos de equipo tecnológico. |
+| `marcas` | Fabricantes de los dispositivos. |
 
-#### Operaciones y Auditoría
-- **`prestamos`**: Tabla transaccional que vincula el hardware con el solicitante y el personal en turno. Registra las fechas de salida y recepción junto con las condiciones de entrega.
-- **`bitacora_mantenimiento`**: Controla las fallas reportadas y los periodos de revisión técnica.
-- **`historial_estados`**: Tabla diseñada para registrar los cambios en la condición de los equipos a lo largo del tiempo, operada mediante un trigger.
+#### Entidades principales
 
-### Diagrama Entidad-Relación (ERD)
+| Tabla | Descripción |
+|---|---|
+| `usuarios_app` | Credenciales del personal que accede al aplicativo web, con roles `Administrador` y `Consulta`. |
+| `solicitantes` | Personal institucional que solicita equipos, identificado por su número institucional. |
+| `equipos` | Registro individual de cada dispositivo mediante su clave única `id_inventario`. Su columna `condicion_actual` (`Disponible`, `Prestado`, `Mantenimiento`, `Baja`) regula qué operaciones admite cada equipo; el estado `Baja` permite retirarlo del inventario activo conservando todo su historial. |
+
+#### Operaciones y auditoría
+
+| Tabla | Descripción |
+|---|---|
+| `prestamos` | Registra cada entrega vinculando equipo, solicitante, usuario que entrega, usuario que recibe, fechas y observaciones de regreso. |
+| `bitacora_mantenimiento` | Lleva el seguimiento de fallas reportadas y fechas de cierre técnico. |
+| `historial_estados` | Guarda automáticamente cada cambio en la condición de los equipos. |
+
+### 3.2 Diagrama Entidad-Relación (ERD)
 
 ```mermaid
 erDiagram
@@ -121,51 +139,90 @@ erDiagram
     EQUIPOS ||--o{ HISTORIAL_ESTADOS : "genera cambios en"
 ```
 
----
+### 3.3 Objetos Programables
 
-## 4. Interfaz Web y Navegación (Avance 2 - Frontend)
-La interfaz administrativa está construida con HTML, CSS y JavaScript sin frameworks externos, utilizando un diseño responsivo con menú lateral adaptable a pantallas pequeñas. Todas las pantallas funcionan como páginas dedicadas conectadas mediante parámetros `GET` para facilitar la integración posterior con PHP y MariaDB.
+Todos se definen con `CREATE OR REPLACE` al final de `base_datos.sql` y están integrados directamente al funcionamiento del sistema.
 
-### Módulos Implementados
-- **Acceso y Panel Principal (`login.html`, `inicio.html`):** Pantalla de inicio de sesión y vista general con indicadores del inventario y tabla de préstamos activos.
-- **Equipos (`equipos/`):** Inventario con búsqueda y filtro por condición. El formulario `registrar.html` se reutiliza tanto para nuevos registros como para edición al recibir el `id_inventario` por URL.
-- **Solicitantes (`solicitantes/`):** Directorio filtrable por departamento y búsqueda por nombre o número institucional, con formulario único para altas y edición.
-- **Préstamos y Devoluciones (`prestamos/`):** Consulta de préstamos activos, captura de nuevas entregas y recepción de equipo (`devolucion.html`). El flujo de devolución se abre desde la tabla de préstamos activos con el folio correspondiente, muestra en solo lectura al usuario encargado de la entrega y recepción, y permite definir si el equipo regresa a `Disponible` o pasa a `Mantenimiento`.
-- **Mantenimiento (`mantenimiento/`):** Bandeja general de `bitacora_mantenimiento` con filtro por estado (`En revisión` / `Cerrado`), reporte manual de fallas (`registrar.html`) y cierre de revisión técnica (`finalizar.html`) para capturar la fecha de reparación y asignar el estado final (`Disponible` o `Baja`). Accesible desde el menú lateral y desde las acciones de cada equipo.
-- **Consultas (`consultas/`):** `disponibilidad.html` agrupa las vistas de listado general, equipos disponibles, préstamos activos y vencidos. `historial.html` unifica las consultas por solicitante y por equipo; cuando la búsqueda es por equipo, incluye un segundo panel para mostrar los registros generados por el trigger en `historial_estados`.
-- **Catálogos (`catalogos/catalogos.html`):** Concentra en una sola pantalla la administración de `departamentos`, `categorias` y `marcas`.
+#### Trigger `trg_equipos_historial_estado`
 
-### Manejo de Roles en la Interfaz
-Los perfiles `Administrador` y `Consulta` comparten la misma estructura de pantallas. Al integrar PHP, los controles de registro, edición, devolución, cierre de mantenimiento y el acceso a catálogos se ocultarán automáticamente para las sesiones con rol de solo lectura.
+- **Evento:** `AFTER UPDATE` en `equipos`.
+- **Función:** cuando cambia `condicion_actual`, inserta un registro en `historial_estados` con el estado anterior, el estado nuevo y la fecha del cambio.
+- **Cobertura:** préstamos, devoluciones, reportes o cierres de mantenimiento y bajas manuales, ejecutándose dentro de la misma transacción que el `UPDATE`.
 
----
+#### Función almacenada `fn_formatear_retraso(p_fecha_prevista DATETIME)`
 
-## 5. Backend e Integración con MariaDB (Avance 3)
-Todas las pantallas estáticas del avance anterior se migraron a PHP 8 y se conectaron a la base de datos `db_inventario-10` utilizando PDO. Para evitar código repetido, la interfaz comparte cabecera, menú lateral, control de sesión y pie de página desde la carpeta `includes/`.
+- **Función:** calcula el tiempo transcurrido desde la fecha prevista de devolución hasta `NOW()` y devuelve el retraso en texto legible (minutos, horas o días con horas restantes).
+- **Uso:** se invoca desde el reporte de préstamos vencidos en `pages/consultas/disponibilidad.php`.
 
-### Conexión, Seguridad y Sesiones
-- **Acceso a datos (`includes/config.php`, `includes/conexion.php`):** Conexión mediante PDO con `PDO::ATTR_EMULATE_PREPARES => false`, modo de errores por excepciones y zona horaria ajustada a `America/Mexico_City` para coincidir con el servidor MariaDB. Todas las operaciones que reciben datos del usuario usan consultas parametrizadas.
-- **Autenticación y roles (`pages/login.php`, `pages/logout.php`, `includes/auth.php`):** Inicio de sesión validado con `password_verify()` contra los hashes almacenados en `usuarios_app` y regeneración de identificador de sesión al autenticar. La función `requerirAdmin()` bloquea desde el servidor tanto el acceso a formularios como las peticiones `POST` de escritura para usuarios con rol `Consulta`.
-- **Cuentas de prueba incluidas:** `admin` / `admin123` (Administrador) y `consulta` / `consulta123` (Consulta).
+#### Procedimiento almacenado `sp_registrar_prestamo(...)`
 
-### Operaciones SQL y Lógica Implementada
-- **Panel principal (`pages/inicio.php`):** Muestra los contadores de equipos activos (excluyendo registros en `Baja`) y la tabla de préstamos activos obtenida con `JOIN` entre `prestamos`, `equipos` y `solicitantes`.
-- **Equipos, solicitantes y catálogos (`pages/equipos/`, `pages/solicitantes/`, `pages/catalogos/`):** Operaciones `SELECT` con filtros dinámicos, `INSERT`, `UPDATE` (en equipos y solicitantes) y `DELETE`. Los formularios de escritura aplican redirección Post-Redirect-Get (PRG) para evitar reenvíos al recargar, validan la existencia previa del registro y capturan códigos de error de MariaDB (`1062` para duplicados y `1451` para proteger registros con historial bajo `ON DELETE RESTRICT`). En equipos solo se permite cambiar manualmente entre `Disponible` y `Baja`.
-- **Préstamos, devoluciones y mantenimiento (`pages/prestamos/`, `pages/mantenimiento/`):** Las operaciones compuestas se ejecutan dentro de transacciones (`beginTransaction`, `commit`, `rollBack`) con bloqueo de fila mediante `SELECT ... FOR UPDATE` para evitar préstamos duplicados o actualizaciones incompletas:
-  - Al registrar un préstamo se verifica disponibilidad, se guarda la entrega y el equipo pasa a `Prestado`.
-  - Al registrar una devolución se actualiza el préstamo y el equipo pasa a `Disponible` o a `Mantenimiento`; en el segundo caso se inserta automáticamente el reporte en `bitacora_mantenimiento`.
-  - Al reportar o finalizar una falla se sincroniza `bitacora_mantenimiento` con la condición del equipo (`Mantenimiento`, `Disponible` o `Baja`).
-- **Consultas y reportes (`pages/consultas/`):** `disponibilidad.php` ejecuta las vistas con `JOIN` para listado general, equipos disponibles, préstamos activos y préstamos vencidos, calculando el tiempo exacto de atraso con `TIMESTAMPDIFF(MINUTE, ...)` formateado a minutos, horas o días. `historial.php` consulta préstamos y cambios de estado por equipo o por solicitante, apoyándose en listas `<datalist>` actualizadas dinámicamente desde `js/app.js`.
-- **Datos iniciales de prueba (`base_datos.sql`):** Se eliminó `CREATE DATABASE` para ejecutar `USE` directamente sobre la base asignada en el servidor. Se incorporaron catálogos, solicitantes, equipos en todos los estados, préstamos históricos, vigentes y vencidos (con fechas relativas a `NOW()`), bitácora de mantenimiento e historial de estados, dejando registros sin uso para comprobar operaciones `DELETE`. Los objetos programables (procedimiento almacenado, función almacenada y trigger) se integrarán en la entrega final.
+- Valida que la fecha prevista no sea anterior a la de salida.
+- Abre una transacción y bloquea la fila del equipo con `SELECT ... FOR UPDATE` para evitar entregas duplicadas.
+- Verifica que el equipo siga `Disponible`, inserta el préstamo y cambia su estado a `Prestado`.
+- Si ocurre algún error, un `EXIT HANDLER` revierte la operación con `ROLLBACK` y propaga el mensaje con `RESIGNAL`.
+- Se llama desde `pages/prestamos/registrar.php`.
+
+### 3.4 Datos Iniciales de Prueba
+
+El script carga:
+
+- Los dos usuarios del aplicativo y los catálogos base.
+- Solicitantes y 12 equipos distribuidos en todos los estados, incluyendo unidades del mismo modelo con distinto `id_inventario`.
+- Préstamos históricos, vigentes y vencidos, con fechas relativas a `NOW()`.
+- Bitácora de mantenimiento e historial de estados.
+
+También deja un registro sin uso en cada catálogo, un solicitante sin préstamos y dos equipos sin historial, para poder comprobar operaciones `DELETE` sin violar la integridad referencial.
 
 ---
 
-## 6. Estructura del Repositorio
+## 4. Aplicación Web
+
+### 4.1 Conexión, Sesiones y Control de Acceso
+
+- **Acceso a datos** (`includes/config.php`, `includes/conexion.php`): conexión mediante PDO con `PDO::ATTR_EMULATE_PREPARES => false`, manejo de errores por excepciones, codificación `utf8mb4` y zona horaria de PHP ajustada a `America/Mexico_City`. Todas las consultas con datos de entrada son parametrizadas.
+- **Autenticación y roles** (`pages/login.php`, `pages/logout.php`, `includes/auth.php`): las contraseñas se validan con `password_verify()` y al iniciar sesión se regenera el ID de sesión. Las vistas comparten plantilla mediante `includes/header.php` y `includes/footer.php`. El rol `Consulta` oculta los controles de escritura en la interfaz, y `requerirAdmin()` bloquea desde el servidor cualquier acceso directo o envío `POST` no autorizado.
+
+**Cuentas iniciales de prueba**
+
+| Rol | Usuario | Contraseña |
+|---|---|---|
+| Administrador | `admin` | `admin123` |
+| Consulta | `consulta` | `consulta123` |
+
+### 4.2 Módulos y Transacciones
+
+- **Inicio** (`pages/inicio.php`): tarjetas con el conteo de equipos activos (excluyendo `Baja`) y tabla de préstamos activos con estado `Vigente` o `Vencido`.
+- **Equipos** (`pages/equipos/`): listado con búsqueda y filtro por condición, formulario compartido de alta y edición (`registrar.php`) y baja física controlada. En edición solo se permite cambiar manualmente entre `Disponible` y `Baja`.
+- **Solicitantes** (`pages/solicitantes/`): directorio filtrable por departamento o texto, alta, edición y eliminación controlada.
+- **Préstamos y devoluciones** (`pages/prestamos/`):
+  - Consulta de préstamos activos con filtro de vigencia.
+  - Registro mediante `CALL sp_registrar_prestamo(...)`, capturando errores `SQLSTATE '45000'`.
+  - Recepción en `devolucion.php` dentro de una transacción con `FOR UPDATE`: actualiza el préstamo, cambia el estado del equipo a `Disponible` o `Mantenimiento` y, si regresa con falla, abre automáticamente el reporte en `bitacora_mantenimiento`.
+- **Mantenimiento** (`pages/mantenimiento/`):
+  - Bandeja de revisiones abiertas y cerradas.
+  - Reporte manual de fallas para equipos disponibles (`registrar.php`).
+  - Cierre técnico (`finalizar.php`) para pasar el equipo a `Disponible` o `Baja`.
+  - Ambas operaciones corren en transacciones con `FOR UPDATE`.
+- **Consultas** (`pages/consultas/`):
+  - `disponibilidad.php` reúne cuatro vistas con `JOIN`: listado general, disponibles, préstamos activos y préstamos vencidos (con `fn_formatear_retraso`).
+  - `historial.php` consulta préstamos por equipo o por número institucional usando un `<datalist>` dinámico desde `js/app.js`; cuando se busca por equipo, muestra también la tabla de `historial_estados`.
+- **Catálogos** (`pages/catalogos/catalogos.php`): alta, listado y eliminación de departamentos, categorías y marcas en una sola vista, accesible solo para administradores.
+
+### 4.3 Consideraciones Generales
+
+- Todas las operaciones de escritura aplican redirección Post-Redirect-Get (PRG).
+- Los errores de MariaDB `1062` (duplicado) y `1451` (registro en uso) se traducen a mensajes claros en pantalla.
+- La interfaz tiene diseño responsivo en `css/estilos.css` y menú lateral adaptable en `js/app.js` para pantallas móviles y de escritorio.
+
+---
+
+## 5. Estructura del Repositorio
 
 ```text
 /
 ├── index.php
 ├── base_datos.sql
+├── manual_instalacion.pdf
 ├── README.md
 ├── css/
 │   └── estilos.css
@@ -202,10 +259,19 @@ Todas las pantallas estáticas del avance anterior se migraron a PHP 8 y se cone
         └── solicitantes.php
 ```
 
-- `index.php` — Punto de entrada que redirige a `pages/login.php`.
-- `includes/` — Configuración de base de datos, conexión PDO, verificación de sesión/roles y plantillas compartidas de interfaz.
-- `pages/` — Módulos PHP funcionales con su lógica de acceso a datos y vistas.
-- `css/estilos.css` — Hoja de estilos general y diseño responsivo.
-- `js/app.js` — Menú lateral en pantallas pequeñas y cambio de sugerencias de búsqueda en el historial.
-- `base_datos.sql` — Script ejecutable con la estructura DDL de `db_inventario-10`, usuarios de acceso y datos iniciales de prueba.
-- `README.md` — Documentación acumulada del modelo de datos, frontend y backend.
+| Elemento | Descripción |
+|---|---|
+| `index.php` | Redirige al acceso del aplicativo (`pages/login.php`). |
+| `includes/` | Credenciales de conexión, instancia PDO, control de sesión/roles y plantillas compartidas. |
+| `pages/` | Módulos PHP organizados por área funcional. |
+| `css/estilos.css` | Estilos generales y reglas responsivas. |
+| `js/app.js` | Control del menú móvil y cambio dinámico del autocompletado en `historial.php`. |
+| `base_datos.sql` | Script ejecutable con tablas, datos de prueba, trigger, función y procedimiento almacenado. |
+| `manual_instalacion.pdf` | Guía paso a paso de instalación, despliegue por FTP y uso básico del sistema. |
+| `README.md` | Documentación técnica del proyecto. |
+
+---
+
+## 6. Instalación y Despliegue
+
+Las instrucciones detalladas sobre requisitos del servidor, importación de `base_datos.sql`, configuración de `includes/config.php`, publicación por FTP en Apache y recorrido de las operaciones principales se encuentran en el archivo `manual_instalacion.pdf`.
